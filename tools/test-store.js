@@ -108,5 +108,16 @@ eq(topia.swims.map(x => [x.event, x.time, x.date, !!x.converted]),
   [['25 FR SCY', '20.10', '2026-05-23', false], ['25 BK SCY', '24.00', '2026-06-27', true], ['100 IM SCY', '2:20.00', '2026-05-30', false]], 'SwimTopia best-times table');
 eq(Object.values(topia.meets)[0].type, 'Summer league (SwimTopia)', 'SwimTopia meets labelled');
 
+// Times typed in or copied from the team app (date line, event line, time line; or all on one line).
+const typed = S.empty(); S.merge(typed, pull);
+const text = 'Test Swimmer Age 11, now 11 • Nov 14, 2026\n50 Back\n49.75Y\n100 Free 1:35.00 Sep 1, 2025\n50 Free 41.00 2025-12-01\nnot a swim';
+eq(S.textToCapture(text).tables[0].rows.slice(1), [['50 BK SCY', '49.75', '2026-11-14'], ['100 FR SCY', '1:35.00', '2025-09-01'], ['50 FR SCY', '41.00', '2025-12-01']], 'typed text rows');
+const tr = S.mergeCapture(typed, 'X1', S.textToCapture(text));
+eq([tr.found, tr.added], [3, 3], 'typed swims stored');
+const ta = S.analyze(typed.swimmers.X1);
+eq(ta.swims.length, 6, 'typed swim USA Swimming already has is shown once');
+eq(ta.events.find(e => e.event === '50 BK SCY').best.time, '49.75', 'typed swim in a new event');
+eq(S.dateFromText('Oct 4, 2025'), '2025-10-04', 'month-name date');
+
 if (fail.length) { console.error('FAIL\n' + fail.join('\n')); process.exit(1); }
 console.log('ok: store merge, analyze and capture parsing');

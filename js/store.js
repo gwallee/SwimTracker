@@ -112,7 +112,13 @@
 
   // Derived views: swims in date order with pb flags, per-event bests, meets with their swims.
   function analyze(sw) {
+    // A swim typed in or captured by hand is hidden once USA Swimming has the same swim
+    // (same event and time within 3 days: multi-day meets date swims differently).
+    const usa = Object.values(sw.swims).filter(s => !isCap(s.id));
+    const day = d => Date.parse(d) / 864e5;
+    const dup = s => isCap(s.id) && usa.some(u => u.event === s.event && u.secs === s.secs && Math.abs(day(u.date) - day(s.date)) <= 3);
     const swims = Object.values(sw.swims)
+      .filter(s => !dup(s))
       .map(s => Object.assign({}, s))
       .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id < b.id ? -1 : 1));
     const best = {};
@@ -150,9 +156,13 @@
       : /\bSCY\b|yards?\b|\d\s*Y\b/i.test(t) ? 'SCY' : defaultCourse;
     return dm[1] + ' ' + st[1] + ' ' + course;
   }
+  const MONTH_DATE = /\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b/i;
   function dateFromText(text) {
     const t = String(text || '');
-    let m = t.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
+    let m = t.match(MONTH_DATE);
+    if (m) { const mo = 'janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(m[1].slice(0, 3).toLowerCase()) / 3 + 1;
+      return m[3] + '-' + String(mo).padStart(2, '0') + '-' + m[2].padStart(2, '0'); }
+    m = t.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
     if (m) return m[0];
     m = t.match(/\b(\d{1,2})\/(\d{1,2})\/(\d{2,4})\b/);
     if (m) { const y = m[3].length === 2 ? '20' + m[3] : m[3]; return y + '-' + m[1].padStart(2, '0') + '-' + m[2].padStart(2, '0'); }
@@ -214,6 +224,27 @@
     return { memberId, added, found: r.swims.length, notes: r.notes };
   }
 
+  // Plain text typed or copied from a team app: each swim needs an event, a time and a date, on one
+  // line ("50 Back 49.75 Nov 14, 2026") or spread over lines as the team app shows them
+  // (date line, then event, then time). A date carries over to the swims below it.
+  const TIME_RE = /(?<![\d:.])(?:\d{1,2}:)?\d{1,2}\.\d{2}(?![\d.])/;
+  function textToCapture(text, site) {
+    const rows = [['Event', 'Time', 'Date']];
+    let date = '', event = null;
+    for (const raw of String(text || '').split(/\r?\n/)) {
+      let line = raw;
+      const dm = line.match(MONTH_DATE) || line.match(/\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/);
+      if (dm) { date = dateFromText(dm[0]); line = line.replace(dm[0], ' '); }
+      const tm = line.match(TIME_RE);
+      if (tm) line = line.replace(tm[0], ' ');
+      const ev = eventFromText(line.replace(/\b(age|now)\s+\d+/gi, ' '), 'SCY');
+      if (ev) event = ev;
+      if (tm && event && date) { rows.push([event, tm[0] + (/^\s*\*/.test(raw.slice(raw.indexOf(tm[0]) + tm[0].length)) ? '*' : ''), date]); event = null; }
+    }
+    return { kind: 'swimtracker-capture', version: 1, site: site || 'Typed in', capturedAt: new Date().toISOString(),
+      title: '', headings: [], tables: [{ heading: 'Added by hand', rows }] };
+  }
+
   // Union of two whole stores (this browser + the synced copy). Swims, meets and pulls are keyed,
   // so merging in either order gives the same result and nothing is ever dropped.
   function mergeStores(into, from) {
@@ -247,7 +278,7 @@
   }
 
   const api = { mergeStores, toSecs, fmtSecs, parseEvent, eventName, compareEvents, empty, checkPull, merge, analyze, STROKES,
-    eventFromText, dateFromText, parseCapture, mergeCapture };
+    eventFromText, dateFromText, parseCapture, mergeCapture, textToCapture };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.SwimStore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

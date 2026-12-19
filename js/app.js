@@ -450,6 +450,13 @@
     const lines = [];
     for (const t of texts) {
       try {
+        if (!/^\s*[{[]/.test(t)) {            // plain text: times typed in or copied from a team app
+          const cap = S.textToCapture(t);
+          const r = S.mergeCapture(state.store, state.memberId || Object.keys(state.store.swimmers)[0], cap);
+          lines.push(r.found ? r.found + ' typed swim(s) read, ' + r.added + ' new. A swim USA Swimming also has is shown once.'
+            : 'No swims found in that text. Write one per line: event, time, date, e.g. 50 Back 49.75 Nov 14, 2026');
+          continue;
+        }
         const data = JSON.parse(t);
         if (data && data.swimmers) {           // an Export file: merge its swimmers
           S.mergeStores(state.store, data);
