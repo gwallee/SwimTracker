@@ -586,7 +586,20 @@
   document.getElementById('syncBtn').addEventListener('click', openSync);
   document.getElementById('sySave').addEventListener('click', saveSync);
   document.getElementById('syOff').addEventListener('click', syncOff);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow('refresh'); });
+  // A tab left open keeps old code; when the page comes back into view and the site has a newer
+  // app.js, reload (data is in this browser's storage, so nothing is lost). Skipped while a dialog is open.
+  const tagOf = () => fetch('js/app.js', { method: 'HEAD', cache: 'no-store' })
+    .then(r => r.ok && (r.headers.get('etag') || r.headers.get('last-modified')) || '').catch(() => '');
+  const loadedTag = tagOf();
+  async function reloadIfUpdated() {
+    const [a, b] = await Promise.all([loadedTag, tagOf()]);
+    if (a && b && a !== b && !document.querySelector('dialog[open]')) { location.reload(); return true; }
+    return false;
+  }
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState !== 'visible') return;
+    if (!(await reloadIfUpdated())) syncNow('refresh');
+  });
 
   // Share link: <site>/#token=<token> (or /token/<token>/ via 404.html) sets up sync on this device.
   function tokenFromLink() {
