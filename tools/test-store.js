@@ -141,6 +141,14 @@ eq(rc.results, true, 'results layout recognised');
 eq(rc.tables[0].rows.slice(1), [['50 BK SCY', '48.38', '2026-12-19', 'Winter Splash', '1'], ['50 FR SCY', '43.44', '2026-12-19', 'Winter Splash', '3']],
   'results: finals time, own name only (not a sibling), DQ skipped, page header ignored');
 
+// A renamed hand-added meet wins over the old name in either merge direction.
+const ren = S.empty(); S.merge(ren, pull); S.mergeCapture(ren, 'X1', S.textToCapture('50 Back 49.75 Nov 14, 2026'));
+const renKey = Object.keys(ren.swimmers.X1.meets).find(k => k.startsWith('cap-'));
+const renamed = JSON.parse(JSON.stringify(ren)); Object.assign(renamed.swimmers.X1.meets[renKey], { name: 'Real Meet', editedAt: '2026-12-23T00:00:00Z' });
+const old1 = JSON.parse(JSON.stringify(ren)); S.mergeStores(old1, renamed);
+const new1 = JSON.parse(JSON.stringify(renamed)); S.mergeStores(new1, ren);
+eq([old1.swimmers.X1.meets[renKey].name, new1.swimmers.X1.meets[renKey].name], ['Real Meet', 'Real Meet'], 'meet rename syncs');
+
 // Motivational standards table: spot values from the published 2024-2028 SCY/LCM tables, and every row ordered B (slowest) to AAAA.
 const STD = require('../js/standards.js');
 eq(STD.groups['11-12'].M['50 FR SCY'], [32.79, 30.49, 28.09, 26.99, 25.79, 24.59], '11-12 boys 50 free SCY');

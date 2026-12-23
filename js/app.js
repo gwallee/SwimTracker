@@ -518,7 +518,14 @@
     const sel = h('select', { 'aria-label': 'Meet', onchange: e => { state.sumMeet = e.target.value === String(a.meets[0].meetId) ? null : e.target.value; saveUi(); render(); } },
       a.meets.map((m, i) => h('option', Object.assign({ value: m.meetId }, m === meet ? { selected: true } : {}),
         fmtDate(m.start, { month: 'short', day: 'numeric', year: 'numeric' }) + ' · ' + m.name + (i === 0 ? ' (latest)' : ''))));
-    card.append(h('div', { class: 'cardhead' }, h('h2', null, meet === a.meets[0] ? 'Latest meet' : 'Meet summary')), h('div', { class: 'cmp' }, sel));
+    // Meets added by hand or from a results page can be renamed; the name syncs (newest edit wins).
+    const rename = String(meet.meetId).startsWith('cap-') ? h('button', { onclick: () => {
+      const name = (prompt('Meet name', meet.name) || '').trim();
+      if (!name || name === meet.name) return;
+      Object.assign(swimmer().meets[meet.meetId], { name, editedAt: new Date().toISOString() });
+      save(); render(); syncNow('rename meet');
+    } }, 'Rename') : null;
+    card.append(h('div', { class: 'cardhead' }, h('h2', null, meet === a.meets[0] ? 'Latest meet' : 'Meet summary')), h('div', { class: 'cmp' }, sel, rename));
 
     const rows = meet.swims.map(sw => {
       const hist = a.swims.filter(x => x.event === sw.event && (x.date < sw.date || x.date === sw.date && x.id <= sw.id));

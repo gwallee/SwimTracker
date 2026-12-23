@@ -312,6 +312,7 @@
         for (const [key, v] of Object.entries(sw[k] || {})) {
           if (!isCap(key) && a > b) continue;                       // older snapshot: ignore its USA Swimming data
           if (!cur[k][key] || (b > a && JSON.stringify(cur[k][key]) !== JSON.stringify(v))) { cur[k][key] = v; changed = true; }
+          else if (isCap(key) && (v.editedAt || '') > (cur[k][key].editedAt || '')) { cur[k][key] = v; changed = true; }   // a renamed meet
         }
       }
       if (b > a) { cur.snapshotAt = b; changed = true; }
