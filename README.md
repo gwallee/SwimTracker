@@ -112,3 +112,10 @@ swimmer's own lines are added (matched on last and first name), using the finals
 scratches are skipped, and the meet name and date come from the PDF's title line. The PDF reader
 (pdf.js from cdnjs) loads only when a PDF is picked. Copying the PDF's text and pasting it into
 Import works the same way.
+
+## Latest meet
+
+The **Latest meet** card (top of the page) summarizes one meet, the newest by default, any other
+from its list: best times reached, seconds dropped, first places, and per swim a bar for the change
+against the best time before that meet (right = faster) beside a small line of every swim of that
+event so far, with the meet's swim ringed.

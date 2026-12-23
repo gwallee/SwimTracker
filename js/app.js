@@ -10,20 +10,21 @@
     stroke: null,
     cmpA: null, cmpB: null,  // compare view selections
     evA: null, evB: null,    // "Compare events" tab
+    sumMeet: null,                    // "Meet summary" card: meet shown (null = latest)
     cutSex: null, cutGroup: 'auto',   // "Next cuts" card: standards table to use
   };
 
   // ---------- storage (browser only; the page still works without it) ----------
   function load() {
     try { const raw = localStorage.getItem(KEY); if (raw) state.store = JSON.parse(raw); } catch {}
-    try { const ui = JSON.parse(localStorage.getItem(KEY + '.ui') || '{}'); Object.assign(state, pick(ui, ['memberId', 'view', 'event', 'stroke', 'cmpA', 'cmpB', 'evA', 'evB', 'cutSex', 'cutGroup'])); } catch {}
+    try { const ui = JSON.parse(localStorage.getItem(KEY + '.ui') || '{}'); Object.assign(state, pick(ui, ['memberId', 'view', 'event', 'stroke', 'cmpA', 'cmpB', 'evA', 'evB', 'cutSex', 'cutGroup', 'sumMeet'])); } catch {}
   }
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(state.store)); } catch {}
     saveUi();
   }
   function saveUi() {
-    try { localStorage.setItem(KEY + '.ui', JSON.stringify(pick(state, ['memberId', 'view', 'event', 'stroke', 'cmpA', 'cmpB', 'evA', 'evB', 'cutSex', 'cutGroup']))); } catch {}
+    try { localStorage.setItem(KEY + '.ui', JSON.stringify(pick(state, ['memberId', 'view', 'event', 'stroke', 'cmpA', 'cmpB', 'evA', 'evB', 'cutSex', 'cutGroup', 'sumMeet']))); } catch {}
   }
   const pick = (o, ks) => Object.fromEntries(ks.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
 
@@ -99,6 +100,7 @@
     }
 
     main.append(tiles(a));
+    main.append(meetSummaryCard(a));
     main.append(chartCard(a));
     main.append(cutsCard(a, sw));
     main.append(compareCard(a));
@@ -506,6 +508,70 @@
           h('td', { class: 'num wide' }, e.count)))))),
       a.swims.some(x => x.converted) ? h('p', { class: 'muted small' }, '* Converted to yards by SwimTopia.') : null,
       h('p', { class: 'muted small' }, 'Tap an event to chart it. USA Swimming lists every time so far as "Slower Than B"; time standards are coming next.'));
+  }
+
+  // ---------- one meet at a glance: each swim against the best before it, with its event's history ----------
+  function meetSummaryCard(a) {
+    const card = h('section', { class: 'card msum' });
+    if (!a.meets.length) return card;
+    const meet = a.meets.find(m => String(m.meetId) === String(state.sumMeet)) || a.meets[0];
+    const sel = h('select', { 'aria-label': 'Meet', onchange: e => { state.sumMeet = e.target.value === String(a.meets[0].meetId) ? null : e.target.value; saveUi(); render(); } },
+      a.meets.map((m, i) => h('option', Object.assign({ value: m.meetId }, m === meet ? { selected: true } : {}),
+        fmtDate(m.start, { month: 'short', day: 'numeric', year: 'numeric' }) + ' · ' + m.name + (i === 0 ? ' (latest)' : ''))));
+    card.append(h('div', { class: 'cardhead' }, h('h2', null, meet === a.meets[0] ? 'Latest meet' : 'Meet summary')), h('div', { class: 'cmp' }, sel));
+
+    const rows = meet.swims.map(sw => {
+      const hist = a.swims.filter(x => x.event === sw.event && (x.date < sw.date || x.date === sw.date && x.id <= sw.id));
+      const prev = hist.length > 1 ? hist[hist.length - 2] : null;
+      const before = sw.change != null ? sw.secs - sw.change : null;               // best before this swim
+      return { sw, hist, prev, pct: before ? sw.change / before * 100 : null };
+    });
+    const pbs = rows.filter(r => r.sw.pb && !r.sw.first), firsts = rows.filter(r => r.sw.first);
+    const dropped = pbs.reduce((t, r) => t + r.sw.change, 0);
+    const wins = rows.filter(r => r.sw.place === 1).length;
+    const stat = (v, l) => h('div', { class: 'mstat' }, h('b', null, v), h('span', null, l));
+    card.append(h('div', { class: 'mstats' },
+      stat(pbs.length + ' of ' + rows.filter(r => !r.sw.first).length, 'best times'),
+      stat(dropped ? fmtChange(+dropped.toFixed(2)) + ' s' : '–', 'dropped in best times'),
+      firsts.length ? stat(String(firsts.length), 'first-time event' + (firsts.length > 1 ? 's' : '')) : null,
+      wins ? stat(String(wins), 'first place' + (wins > 1 ? 's' : '')) : null));
+    card.append(h('div', { class: 'muted small' }, fmtDate(meet.start) + (meet.end && meet.end !== meet.start ? ' – ' + fmtDate(meet.end) : '') + (/typed|captured/i.test(meet.type || '') ? '' : ' · ' + meet.type) +
+      '. Bars: change against the best time before this meet, right = faster. Line: every swim of that event so far, higher = faster; the ringed point is this meet.'));
+
+    const maxPct = Math.max(3, ...rows.map(r => Math.abs(r.pct || 0)));
+    card.append(h('div', { class: 'mrows' }, rows.map(r => {
+      const { sw } = r;
+      const faster = r.pct != null && r.pct < 0;
+      const w = r.pct == null ? 0 : Math.max(2, Math.abs(r.pct) / maxPct * 100);
+      return h('div', { class: 'mrow' },
+        h('div', { class: 'mtop' },
+          h('span', { class: 'mev' }, S.eventName(sw.event).replace(/ (SCY|SCM|LCM)$/, '')),
+          h('span', { class: 'mtime' }, timeText(sw), pbBadge(sw)),
+          sw.place != null ? h('span', { class: 'muted small' }, ordinal(sw.place)) : null),
+        h('div', { class: 'mbot' },
+          spark(r.hist),
+          h('div', { class: 'mbar', role: 'img', 'aria-label': r.pct == null ? 'first swim of this event' : (faster ? 'faster' : 'slower') + ' by ' + Math.abs(sw.change).toFixed(2) + ' seconds' },
+            h('span', { class: 'mzero' }),
+            r.pct == null ? null : h('span', { class: faster ? 'mfast' : 'mslow', style: (faster ? 'left:50%;' : 'right:50%;') + 'width:' + (w / 2) + '%' })),
+          h('div', { class: 'mchg' }, r.pct == null ? h('span', { class: 'muted small' }, 'first swim') : h('b', null, fmtChange(sw.change) + ' s'))),
+        r.pct == null ? null : h('div', { class: 'muted small' }, (r.pct < 0 ? '−' : '+') + Math.abs(r.pct).toFixed(1) + '% against the previous best, ' + S.fmtSecs(sw.secs - sw.change) +
+          (r.prev && r.prev.secs !== sw.secs - sw.change ? ' · last swim ' + timeText(r.prev) + ' (' + fmtDate(r.prev.date, { month: 'short', day: 'numeric' }) + ')' : '')));
+    })));
+    return card;
+  }
+  const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+  // Small history line for one event: faster higher, the last point (this meet) ringed, filled if a best.
+  function spark(hist) {
+    const W = 96, H = 30, p = 6;
+    const svg = s('svg', { class: 'spark', viewBox: `0 0 ${W} ${H}`, width: W, height: H, 'aria-hidden': 'true' });
+    const pts = hist.slice(-8);
+    if (pts.length < 2) { svg.append(s('circle', { cx: W - p - 2, cy: H / 2, r: 3.5, fill: 'var(--s1)' })); return svg; }
+    const ys = pts.map(x => x.secs), lo = Math.min(...ys), hi = Math.max(...ys), span = hi - lo || 1;
+    const X = i => p + i / (pts.length - 1) * (W - 2 * p - 2), Y = v => p + (v - lo) / span * (H - 2 * p);
+    svg.append(s('polyline', { points: pts.map((x, i) => X(i) + ',' + Y(x.secs)).join(' '), fill: 'none', stroke: 'var(--s1)', 'stroke-width': 1.5, 'stroke-linejoin': 'round', opacity: 0.8 }));
+    const lx = X(pts.length - 1), ly = Y(pts[pts.length - 1].secs), last = pts[pts.length - 1];
+    svg.append(s('circle', { cx: lx, cy: ly, r: 4.5, fill: last.pb ? 'var(--s1)' : 'var(--surface)', stroke: 'var(--s1)', 'stroke-width': 2 }));
+    return svg;
   }
 
   function meetList(a) {

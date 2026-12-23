@@ -292,7 +292,7 @@
       rows.push([event, times[times.length - 1], date, meet || 'Meet results', place]);
       found++;
     }
-    return { kind: 'swimtracker-capture', version: 1, site: site || 'Meet results', capturedAt: new Date().toISOString(),
+    return { kind: 'swimtracker-capture', version: 1, site: 'Meet results', capturedAt: new Date().toISOString(),
       title: meet, headings: [], tables: [{ heading: meet || 'Meet results', rows }], results: true };
   }
 
