@@ -115,7 +115,7 @@ Import works the same way.
 
 ## Latest meet
 
-The **Latest meet** card (top of the page) summarizes one meet, the newest by default, any other
-from its list: best times reached, seconds dropped, first places, and per swim a bar for the change
+The **Latest meet** card (top of the page) summarizes the newest meet: seconds dropped in all (sum of the new
+best times), best times reached, first places, and per swim a bar for the change
 against the best time before that meet (right = faster) beside a small line of every swim of that
 event so far, with the meet's swim ringed.

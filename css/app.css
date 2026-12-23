@@ -143,3 +143,7 @@ td .lvl:first-child { margin-left: 0; }
 .mslow { background: var(--muted); opacity: .55; }
 .mchg { text-align: right; font-variant-numeric: tabular-nums; }
 .mrow > .muted.small { margin-top: 4px; }
+.mname { font-weight: 600; margin: -4px 0 8px; }
+.mhead { font-size: 18px; margin: 4px 0 2px; }
+.mhead b { font-size: 26px; font-variant-numeric: tabular-nums; }
+.msum .cardhead button.small { font-size: 13px; padding: 4px 10px; }

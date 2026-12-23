@@ -10,21 +10,20 @@
     stroke: null,
     cmpA: null, cmpB: null,  // compare view selections
     evA: null, evB: null,    // "Compare events" tab
-    sumMeet: null,                    // "Meet summary" card: meet shown (null = latest)
     cutSex: null, cutGroup: 'auto',   // "Next cuts" card: standards table to use
   };
 
   // ---------- storage (browser only; the page still works without it) ----------
   function load() {
     try { const raw = localStorage.getItem(KEY); if (raw) state.store = JSON.parse(raw); } catch {}
-    try { const ui = JSON.parse(localStorage.getItem(KEY + '.ui') || '{}'); Object.assign(state, pick(ui, ['memberId', 'view', 'event', 'stroke', 'cmpA', 'cmpB', 'evA', 'evB', 'cutSex', 'cutGroup', 'sumMeet'])); } catch {}
+    try { const ui = JSON.parse(localStorage.getItem(KEY + '.ui') || '{}'); Object.assign(state, pick(ui, ['memberId', 'view', 'event', 'stroke', 'cmpA', 'cmpB', 'evA', 'evB', 'cutSex', 'cutGroup'])); } catch {}
   }
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(state.store)); } catch {}
     saveUi();
   }
   function saveUi() {
-    try { localStorage.setItem(KEY + '.ui', JSON.stringify(pick(state, ['memberId', 'view', 'event', 'stroke', 'cmpA', 'cmpB', 'evA', 'evB', 'cutSex', 'cutGroup', 'sumMeet']))); } catch {}
+    try { localStorage.setItem(KEY + '.ui', JSON.stringify(pick(state, ['memberId', 'view', 'event', 'stroke', 'cmpA', 'cmpB', 'evA', 'evB', 'cutSex', 'cutGroup']))); } catch {}
   }
   const pick = (o, ks) => Object.fromEntries(ks.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
 
@@ -514,19 +513,16 @@
   function meetSummaryCard(a) {
     const card = h('section', { class: 'card msum' });
     if (!a.meets.length) return card;
-    const meet = a.meets.find(m => String(m.meetId) === String(state.sumMeet)) || a.meets[0];
-    const sel = h('select', { 'aria-label': 'Meet', onchange: e => { state.sumMeet = e.target.value === String(a.meets[0].meetId) ? null : e.target.value; saveUi(); render(); } },
-      a.meets.map((m, i) => h('option', Object.assign({ value: m.meetId }, m === meet ? { selected: true } : {}),
-        fmtDate(m.start, { month: 'short', day: 'numeric', year: 'numeric' }) + ' · ' + m.name + (i === 0 ? ' (latest)' : ''))));
+    const meet = a.meets[0];
     // Meets added by hand or from a results page can be renamed; the name syncs (newest edit wins).
-    const rename = String(meet.meetId).startsWith('cap-') ? h('button', { onclick: () => {
+    const rename = String(meet.meetId).startsWith('cap-') ? h('button', { class: 'small', onclick: () => {
       const name = (prompt('Meet name', meet.name) || '').trim();
       if (!name || name === meet.name) return;
       Object.assign(swimmer().meets[meet.meetId], { name, editedAt: new Date().toISOString() });
       save(); render(); syncNow('rename meet');
     } }, 'Rename') : null;
-    card.append(h('div', { class: 'cardhead' }, h('h2', null, meet === a.meets[0] ? 'Latest meet' : 'Meet summary')), h('div', { class: 'cmp' }, sel, rename));
-
+    card.append(h('div', { class: 'cardhead' }, h('h2', null, 'Latest meet'), rename),
+      h('div', { class: 'mname' }, meet.name, h('span', { class: 'muted' }, ' · ' + fmtDate(meet.start) + (meet.end && meet.end !== meet.start ? ' – ' + fmtDate(meet.end) : ''))));
     const rows = meet.swims.map(sw => {
       const hist = a.swims.filter(x => x.event === sw.event && (x.date < sw.date || x.date === sw.date && x.id <= sw.id));
       const prev = hist.length > 1 ? hist[hist.length - 2] : null;
@@ -536,14 +532,19 @@
     const pbs = rows.filter(r => r.sw.pb && !r.sw.first), firsts = rows.filter(r => r.sw.first);
     const dropped = pbs.reduce((t, r) => t + r.sw.change, 0);
     const wins = rows.filter(r => r.sw.place === 1).length;
+    const slower = rows.filter(r => r.sw.change > 0);
+    card.append(h('div', { class: 'mhead' }, dropped
+      ? [h('b', null, Math.abs(dropped).toFixed(2) + ' seconds'), ' dropped in all']
+      : h('b', null, 'No new best times this meet')));
+    if (dropped || slower.length) card.append(h('div', { class: 'muted small' },
+      [pbs.length ? pbs.length + ' best time' + (pbs.length > 1 ? 's' : '') + ' (' + pbs.map(r => S.eventName(r.sw.event).replace(/ (SCY|SCM|LCM)$/, '') + ' ' + fmtChange(r.sw.change)).join(', ') + ')' : '',
+       slower.length ? 'slower in ' + slower.map(r => S.eventName(r.sw.event).replace(/ (SCY|SCM|LCM)$/, '') + ' ' + fmtChange(r.sw.change)).join(', ') : ''].filter(Boolean).join('; ') + '.'));
     const stat = (v, l) => h('div', { class: 'mstat' }, h('b', null, v), h('span', null, l));
     card.append(h('div', { class: 'mstats' },
       stat(pbs.length + ' of ' + rows.filter(r => !r.sw.first).length, 'best times'),
-      stat(dropped ? fmtChange(+dropped.toFixed(2)) + ' s' : '–', 'dropped in best times'),
       firsts.length ? stat(String(firsts.length), 'first-time event' + (firsts.length > 1 ? 's' : '')) : null,
       wins ? stat(String(wins), 'first place' + (wins > 1 ? 's' : '')) : null));
-    card.append(h('div', { class: 'muted small' }, fmtDate(meet.start) + (meet.end && meet.end !== meet.start ? ' – ' + fmtDate(meet.end) : '') + (/typed|captured/i.test(meet.type || '') ? '' : ' · ' + meet.type) +
-      '. Bars: change against the best time before this meet, right = faster. Line: every swim of that event so far, higher = faster; the ringed point is this meet.'));
+    card.append(h('div', { class: 'muted small' }, 'Bars: change against the best time before this meet, right = faster. Line: every swim of that event so far, higher = faster; the ringed point is this meet.'));
 
     const maxPct = Math.max(3, ...rows.map(r => Math.abs(r.pct || 0)));
     card.append(h('div', { class: 'mrows' }, rows.map(r => {
