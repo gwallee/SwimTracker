@@ -10,19 +10,20 @@
     stroke: null,
     cmpA: null, cmpB: null,  // compare view selections
     evA: null, evB: null,    // "Compare events" tab
+    cutSex: null, cutGroup: 'auto',   // "Next cuts" card: standards table to use
   };
 
   // ---------- storage (browser only; the page still works without it) ----------
   function load() {
     try { const raw = localStorage.getItem(KEY); if (raw) state.store = JSON.parse(raw); } catch {}
-    try { const ui = JSON.parse(localStorage.getItem(KEY + '.ui') || '{}'); Object.assign(state, pick(ui, ['memberId', 'view', 'event', 'stroke', 'cmpA', 'cmpB', 'evA', 'evB'])); } catch {}
+    try { const ui = JSON.parse(localStorage.getItem(KEY + '.ui') || '{}'); Object.assign(state, pick(ui, ['memberId', 'view', 'event', 'stroke', 'cmpA', 'cmpB', 'evA', 'evB', 'cutSex', 'cutGroup'])); } catch {}
   }
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(state.store)); } catch {}
     saveUi();
   }
   function saveUi() {
-    try { localStorage.setItem(KEY + '.ui', JSON.stringify(pick(state, ['memberId', 'view', 'event', 'stroke', 'cmpA', 'cmpB', 'evA', 'evB']))); } catch {}
+    try { localStorage.setItem(KEY + '.ui', JSON.stringify(pick(state, ['memberId', 'view', 'event', 'stroke', 'cmpA', 'cmpB', 'evA', 'evB', 'cutSex', 'cutGroup']))); } catch {}
   }
   const pick = (o, ks) => Object.fromEntries(ks.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
 
@@ -99,6 +100,7 @@
 
     main.append(tiles(a));
     main.append(chartCard(a));
+    main.append(cutsCard(a, sw));
     main.append(compareCard(a));
     main.append(bestTable(a));
     main.append(meetList(a));
@@ -429,6 +431,64 @@
       h('div', { class: 'scroll' }, h('table', { class: 'small' },
         h('thead', null, h('tr', null, h('th', null, 'Event'), h('th', { class: 'num' }, 'First'), h('th', { class: 'num' }, 'Second'), h('th', { class: 'num' }, 'Change'))),
         h('tbody', null, rows))));
+  }
+
+  // ---------- time to the next motivational cut (js/standards.js) ----------
+  const GROUPS = [['10U', '10 & under'], ['11-12', '11–12'], ['13-14', '13–14'], ['15-16', '15–16'], ['17-18', '17–18']];
+  const groupForAge = age => age <= 10 ? '10U' : age <= 12 ? '11-12' : age <= 14 ? '13-14' : age <= 16 ? '15-16' : '17-18';
+  function cutsCard(a, sw) {
+    const STD = window.SwimStandards;
+    const card = h('section', { class: 'card' }, h('h2', null, 'Next cuts'));
+    if (!STD) return card;
+    const m = sw.member || {};
+    const sexField = String(m.gender || m.sex || m.genderCode || '').toUpperCase();
+    const sex = state.cutSex || (/^F|GIRL|WOMAN/.test(sexField) ? 'F' : 'M');
+    const age = parseInt(m.swimmerAge || m.age, 10);
+    const group = state.cutGroup !== 'auto' && STD.groups[state.cutGroup] ? state.cutGroup : groupForAge(isNaN(age) ? 11 : age);
+    const L = STD.levels, table = STD.groups[group][sex];
+    const sel = (label, value, options, on) => h('select', { 'aria-label': label, onchange: e => { on(e.target.value); saveUi(); render(); } },
+      options.map(([v, t]) => h('option', Object.assign({ value: v }, v === value ? { selected: true } : {}), t)));
+    card.append(h('div', { class: 'cmp' },
+      sel('Age group', state.cutGroup === 'auto' ? 'auto' : group, [['auto', 'Age ' + (isNaN(age) ? '?' : age) + ' (' + GROUPS.find(g => g[0] === group)[1] + ')'], ...GROUPS.map(([k, t]) => [k, t])], v => { state.cutGroup = v; }),
+      sel('Boys or girls', sex, [['M', 'Boys'], ['F', 'Girls']], v => { state.cutSex = v; })));
+
+    const rows = [], noStd = [];
+    for (const e of a.events) {
+      const cuts = table[e.event];
+      if (!cuts) { noStd.push(e.name.replace(/ (SCY|SCM|LCM)$/, '')); continue; }
+      const best = e.best.secs, first = e.swims[0].secs;
+      let lvl = -1;
+      cuts.forEach((c, i) => { if (best <= c) lvl = i; });
+      const next = lvl < L.length - 1 ? lvl + 1 : null;
+      const gap = next == null ? 0 : +(best - cuts[next]).toFixed(2);
+      // How much of the distance from his first swim to the next cut is already behind him.
+      const closed = next != null && e.swims.length > 1 && first > cuts[next] ? Math.max(0, Math.min(1, (first - best) / (first - cuts[next]))) : null;
+      rows.push({ e, best, lvl, next, gap, pct: next == null ? 0 : gap / best * 100, closed, cut: next == null ? null : cuts[next] });
+    }
+    rows.sort((x, y) => (x.next == null) - (y.next == null) || x.pct - y.pct);
+    if (!rows.length) {
+      card.append(h('p', { class: 'muted' }, 'None of these events has a ' + STD.name + ' time for this age group yet.'));
+    } else {
+      const closest = rows.find(r => r.next != null);
+      card.append(h('p', { class: 'muted small' }, STD.name + ' standards, ' + GROUPS.find(g => g[0] === group)[1] + ' ' + (sex === 'F' ? 'girls' : 'boys') +
+        '. Closest first' + (closest ? ': ' + S.eventName(closest.e.event).replace(/ (SCY|SCM|LCM)$/, '') + ' needs ' + closest.gap.toFixed(2) + ' s for ' + L[closest.next] : '') + '.'));
+      const courses = new Set(rows.map(r => r.e.event.split(' ')[2]));
+      card.append(h('div', { class: 'scroll' }, h('table', { class: 'cuts' },
+        h('thead', null, h('tr', null, h('th', null, 'Event'), h('th', { class: 'num' }, 'Best'), h('th', { class: 'num' }, 'Next cut'), h('th', { class: 'num' }, 'To go'))),
+        h('tbody', null, rows.map(r => h('tr', null,
+          h('td', null,
+            h('div', null, r.e.name.replace(/ (SCY|SCM|LCM)$/, ''), courses.size > 1 ? h('span', { class: 'muted small' }, ' ' + r.e.event.split(' ')[2]) : '',
+              r.lvl >= 0 ? h('span', { class: 'lvl' }, L[r.lvl]) : ''),
+            r.closed == null ? (r.e.swims.length < 2 ? h('div', { class: 'muted small' }, '1 swim so far') : '') : h('div', { class: 'meter', role: 'img', title: Math.round(r.closed * 100) + '% of the way from the first swim to the next cut',
+              'aria-label': Math.round(r.closed * 100) + '% of the way from the first swim to the next cut' },
+              h('span', { style: 'width:' + Math.round(r.closed * 100) + '%' }), h('em', null, Math.round(r.closed * 100) + '%'))),
+          h('td', { class: 'num nowrap' }, timeText(r.e.best)),
+          h('td', { class: 'num nowrap' }, r.next == null ? 'Top' : h('span', null, h('span', { class: 'lvl' }, L[r.next]), ' ' + S.fmtSecs(r.cut))),
+          h('td', { class: 'num nowrap' }, r.next == null ? '' : [h('b', null, '−' + r.gap.toFixed(2)), h('div', { class: 'muted small' }, r.pct.toFixed(1) + '%')])))))));
+      card.append(h('p', { class: 'muted small' }, 'The bar under each event shows how much of the way from the first swim to the next cut has been covered.'));
+    }
+    if (noStd.length) card.append(h('p', { class: 'muted small' }, 'No standard for: ' + noStd.join(', ') + ' (25s and meters short course are not in this table).'));
+    return card;
   }
 
   function bestTable(a) {

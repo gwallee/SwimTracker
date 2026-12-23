@@ -114,3 +114,13 @@ td.gain { font-weight: 600; }
 /* Installed on a phone's home screen: keep clear of the notch / status bar and home indicator. */
 .top { padding-top: max(12px, env(safe-area-inset-top)); padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
 main { padding-bottom: env(safe-area-inset-bottom); }
+/* Next cuts */
+.lvl { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--pb-bg); color: var(--pb-ink); font-size: 12px; font-weight: 600; vertical-align: 1px; }
+td .lvl:first-child { margin-left: 0; }
+.nowrap { white-space: nowrap; }
+.meter { display: flex; align-items: center; gap: 6px; margin-top: 5px; max-width: 160px; }
+.meter::before { content: none; }
+.meter span { height: 5px; border-radius: 3px; background: var(--s1); min-width: 2px; box-shadow: 0 0 0 0 transparent; }
+.meter { background: linear-gradient(var(--grid), var(--grid)) no-repeat 0 50% / calc(100% - 38px) 5px; border-radius: 3px; }
+.meter span { max-width: calc(100% - 38px); }
+.meter em { margin-left: auto; font-style: normal; font-size: 11px; color: var(--muted); }

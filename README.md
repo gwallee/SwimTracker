@@ -95,3 +95,12 @@ Zero dependencies: plain HTML/CSS/JS (`index.html`, `css/app.css`, `js/store.js`
   app, copy the text if it lets you and paste it into Import.
 - **Install the buttons from the copy of the site you use** (install.html on that address): the
   buttons send times to the site they were installed from.
+
+## Next cuts
+
+The **Next cuts** card compares each best time with the USA Swimming 2024-2028 Motivational
+standards (B, BB, A, AA, AAA, AAAA; SCY and LCM, in `js/standards.js`). It shows the level
+already reached, the next cut, how much time is left, and a bar for how much of the way from the
+first swim to that cut has been covered. Closest cuts are listed first. The age group follows the
+swimmer's age from the USA Swimming pull; it and boys/girls can be changed on the card. 25s and
+short-course-meters swims have no standard there. Next cycle (2029), replace `js/standards.js`.

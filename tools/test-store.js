@@ -128,5 +128,12 @@ eq([cr.found, cr.added], [2, 2], 'Captyn cards: two swims for this swimmer');
 eq(Object.values(cy.swimmers.X1.swims).filter(x => x.source === 'app.captyn.com').map(x => [x.event, x.time, x.date]).sort(),
   [['25 FL SCY', '34.42', '2025-10-04'], ['50 BK SCY', '49.75', '2026-11-14']], 'Captyn swims read');
 
+// Motivational standards table: spot values from the published 2024-2028 SCY/LCM tables, and every row ordered B (slowest) to AAAA.
+const STD = require('../js/standards.js');
+eq(STD.groups['11-12'].M['50 FR SCY'], [32.79, 30.49, 28.09, 26.99, 25.79, 24.59], '11-12 boys 50 free SCY');
+eq(STD.groups['11-12'].F['100 BK SCY'][0], 86.59, '11-12 girls 100 back SCY B');
+eq(STD.groups['10U'].M['50 FL SCY'][0], 46.49, '10U boys 50 fly B');
+eq(Object.values(STD.groups).every(g => Object.values(g).every(t => Object.values(t).every(v => v.length === 6 && v.every((x, i) => !i || x < v[i - 1])))), true, 'standards ordered');
+
 if (fail.length) { console.error('FAIL\n' + fail.join('\n')); process.exit(1); }
 console.log('ok: store merge, analyze and capture parsing');
