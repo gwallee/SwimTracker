@@ -128,6 +128,19 @@ eq([cr.found, cr.added], [2, 2], 'Captyn cards: two swims for this swimmer');
 eq(Object.values(cy.swimmers.X1.swims).filter(x => x.source === 'app.captyn.com').map(x => [x.event, x.time, x.date]).sort(),
   [['25 FL SCY', '34.42', '2025-10-04'], ['50 BK SCY', '49.75', '2026-11-14']], 'Captyn swims read');
 
+// Meet-results text (HY-TEK layout, as the PDF reader rebuilds it). Names are made up.
+const res = ['Some Club - Site License   HY-TEK\'s MEET MANAGER 8.0 - 9:13 AM 12/23/2026 Page 1',
+  'Winter Splash - 12/19/2026', 'Results - Saturday Session',
+  'Event 4 Boys 11-12 50 Yard Backstroke', 'Name   Age Team   Seed Time   Finals Time   Points',
+  '1 Swimmer, Test   11 Some Club-ST   49.75   48.38', '2 Other, Kid   12 Some Club-ST   NT   55.10',
+  'Some Club - Site License   HY-TEK\'s MEET MANAGER 8.0 - 9:13 AM 12/23/2026 Page 2',
+  'Event 25 Boys 11-12 100 Yard IM', '--- Swimmer, Test   11 Some Club-ST   2:32.98   DQ',
+  'Event 8 Boys 11-12 50 Yard Freestyle', '3 Swimmer, Test   11 Some Club-ST   45.61   x43.44', '4 Swimmer, Other   11 Some Club-ST   NT   50.00'];
+const rc = S.textToCapture(res, 'Typed in', { lastName: 'Swimmer', firstName: 'Test' });
+eq(rc.results, true, 'results layout recognised');
+eq(rc.tables[0].rows.slice(1), [['50 BK SCY', '48.38', '2026-12-19', 'Winter Splash', '1'], ['50 FR SCY', '43.44', '2026-12-19', 'Winter Splash', '3']],
+  'results: finals time, own name only (not a sibling), DQ skipped, page header ignored');
+
 // Motivational standards table: spot values from the published 2024-2028 SCY/LCM tables, and every row ordered B (slowest) to AAAA.
 const STD = require('../js/standards.js');
 eq(STD.groups['11-12'].M['50 FR SCY'], [32.79, 30.49, 28.09, 26.99, 25.79, 24.59], '11-12 boys 50 free SCY');

@@ -104,3 +104,11 @@ already reached, the next cut, how much time is left, and a bar for how much of 
 first swim to that cut has been covered. Closest cuts are listed first. The age group follows the
 swimmer's age from the USA Swimming pull; it and boys/girls can be changed on the card. 25s and
 short-course-meters swims have no standard there. Next cycle (2029), replace `js/standards.js`.
+
+## Meet-results PDFs
+
+Import accepts the results PDF a meet posts (HY-TEK Meet Manager and similar layouts). Only the
+swimmer's own lines are added (matched on last and first name), using the finals time; DQ, NS and
+scratches are skipped, and the meet name and date come from the PDF's title line. The PDF reader
+(pdf.js from cdnjs) loads only when a PDF is picked. Copying the PDF's text and pasting it into
+Import works the same way.

@@ -531,7 +531,12 @@
     ev.preventDefault();
     const msg = document.getElementById('importMsg');
     const texts = [];
-    for (const f of document.getElementById('file').files) texts.push(await f.text());
+    for (const f of document.getElementById('file').files) {
+      if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') {
+        msg.textContent = 'Reading ' + f.name + '…';
+        try { texts.push(await pdfText(f)); } catch (e) { msg.textContent = 'Could not read ' + f.name + ': ' + e.message; return; }
+      } else texts.push(await f.text());
+    }
     const pasted = document.getElementById('paste').value.trim();
     if (pasted) texts.push(pasted);
     if (!texts.length) { msg.textContent = 'Pick a file or paste a pull first.'; return; }
@@ -549,7 +554,15 @@
     for (const t of texts) {
       try {
         if (!/^\s*[{[]/.test(t)) {            // plain text: times typed in or copied from a team app
-          const cap = S.textToCapture(t);
+          const sw0 = state.store.swimmers[state.memberId || Object.keys(state.store.swimmers)[0]];
+          const nm = String(sw0 && (sw0.member.shortName || sw0.member.fullName) || '').trim().split(/\s+/);
+          const cap = S.textToCapture(t, 'Typed in', { lastName: nm.length > 1 ? nm[nm.length - 1] : '', firstName: nm.length > 1 ? nm[0] : '' });
+          if (cap.results) {
+            const r = S.mergeCapture(state.store, state.memberId || Object.keys(state.store.swimmers)[0], cap);
+            lines.push(r.found ? (cap.title || 'Meet results') + ': ' + r.found + ' swim(s) for ' + nm.join(' ') + ', ' + r.added + ' new.'
+              : 'Meet results read, but no swims under the name ' + nm.join(' ') + ' were found.');
+            continue;
+          }
           const r = S.mergeCapture(state.store, state.memberId || Object.keys(state.store.swimmers)[0], cap);
           lines.push(r.found ? r.found + ' typed swim(s) read, ' + r.added + ' new. A swim USA Swimming also has is shown once.'
             : 'No swims found in that text. Write one per line: event, time, date, e.g. 50 Back 49.75 Nov 14, 2026');
@@ -579,6 +592,32 @@
       } catch (e) { lines.push('Could not import: ' + e.message); }
     }
     return lines;
+  }
+
+  // Meet-results PDF (HY-TEK and similar): pdf.js is loaded only when a PDF is picked, and the
+  // text is rebuilt line by line from each item's position so result rows stay on one line.
+  const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+  function loadScript(src) {
+    return new Promise((ok, fail) => { const el = h('script', { src }); el.onload = ok; el.onerror = () => fail(new Error('could not load the PDF reader (offline?)')); document.head.append(el); });
+  }
+  async function pdfText(file) {
+    if (!window.pdfjsLib) await loadScript(PDFJS + 'pdf.min.js');
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js';
+    const doc = await window.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+    const out = [];
+    for (let p = 1; p <= doc.numPages; p++) {
+      const items = (await (await doc.getPage(p)).getTextContent()).items.filter(i => i.str.trim());
+      const rows = [];
+      for (const it of items) {
+        const y = it.transform[5], x = it.transform[4];
+        let row = rows.find(r => Math.abs(r.y - y) < 2.5);
+        if (!row) rows.push(row = { y, items: [] });
+        row.items.push({ x, s: it.str });
+      }
+      rows.sort((a, b) => b.y - a.y);
+      for (const r of rows) out.push(r.items.sort((a, b) => a.x - b.x).map(i => i.s).join('   '));
+    }
+    return out.join('\n');
   }
 
   // The pull / capture buttons open this page as <url>#add=<packed data>. The part after # never

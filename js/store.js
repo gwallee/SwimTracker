@@ -237,6 +237,8 @@
   // opts.lastName keeps only that swimmer's swims; the name is the text before "Age N" (or the line above it).
   function textToCapture(text, site, opts) {
     opts = opts || {};
+    const list = Array.isArray(text) ? text : String(text || '').split(/\r?\n/);
+    if (looksLikeResults(list)) return resultsToCapture(list, site, opts);
     const last = String(opts.lastName || '').toLowerCase();
     const rows = [['Event', 'Time', 'Date']];
     let date = '', event = null, who = '', prev = '';
@@ -256,6 +258,42 @@
     }
     return { kind: 'swimtracker-capture', version: 1, site: site || 'Typed in', capturedAt: new Date().toISOString(),
       title: '', headings: [], tables: [{ heading: 'Added by hand', rows }] };
+  }
+
+  // Meet results printed by meet software (HY-TEK Meet Manager PDFs and the like):
+  //   Event 4 Boys 11-12 50 Yard Backstroke
+  //       1 Jalufka, Daniel        11 Nitro Swimming-ST      49.75      53.38
+  // The last time on a swimmer's line is the result (the one before it is the seed). Only lines
+  // with the swimmer's name are kept; DQ / NS / scratches are skipped. The meet name and date
+  // come from the "<meet> - 12/19/2026" title line.
+  const RESULT_LINE = /^\s*(?:\d+|-+|\*\d+)?\s*([A-Z][A-Za-z'’.\- ]+,\s*[A-Z][A-Za-z'’.\- ]*?)\s+(\d{1,2})\s+(.*)$/;
+  function looksLikeResults(lines) {
+    return lines.some(l => /^\s*Event\s+\d+\b/i.test(l)) && lines.filter(l => RESULT_LINE.test(l)).length >= 2;
+  }
+  function resultsToCapture(lines, site, opts) {
+    const last = String(opts.lastName || '').toLowerCase(), first = String(opts.firstName || '').toLowerCase();
+    const rows = [['Event', 'Time', 'Date', 'Meet', 'Place']];
+    let date = '', meet = '', event = null, found = 0;
+    for (const raw of lines) {
+      if (/MEET MANAGER|\bPage\s+\d+|Site License/i.test(raw)) continue;          // page header
+      const title = raw.match(/^\s*(.+?)\s+-\s+(\d{1,2}\/\d{1,2}\/\d{2,4})\b/);
+      if (title && !/^\s*Event\b/i.test(raw)) { meet = title[1].trim(); date = dateFromText(title[2]); continue; }
+      const em = raw.match(/^\s*Event\s+\d+\s+(.*)$/i);
+      if (em) { event = eventFromText(em[1].replace(/\(.*?\)/g, ' '), 'SCY'); continue; }
+      const rm = raw.match(RESULT_LINE);
+      if (!rm || !event) continue;
+      const name = rm[1].toLowerCase();
+      if (last && !name.includes(last)) continue;
+      if (first && name.includes(',') && !name.split(',')[1].trim().startsWith(first.slice(0, 3))) continue;
+      if (/\b(DQ|NS|SCR|DFS|DNF|NT\s*$)/.test(rm[3].replace(/\bNT\b(?=\s+\S)/, ''))) continue;
+      const times = rm[3].match(new RegExp(TIME_RE.source, 'g')) || [];
+      if (!times.length || !date) continue;
+      const place = (raw.match(/^\s*(\d+)\s/) || [])[1] || '';
+      rows.push([event, times[times.length - 1], date, meet || 'Meet results', place]);
+      found++;
+    }
+    return { kind: 'swimtracker-capture', version: 1, site: site || 'Meet results', capturedAt: new Date().toISOString(),
+      title: meet, headings: [], tables: [{ heading: meet || 'Meet results', rows }], results: true };
   }
 
   // Union of two whole stores (this browser + the synced copy). Swims, meets and pulls are keyed,
