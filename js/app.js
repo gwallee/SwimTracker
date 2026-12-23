@@ -533,10 +533,12 @@
     const dropped = pbs.reduce((t, r) => t + r.sw.change, 0);
     const wins = rows.filter(r => r.sw.place === 1).length;
     const slower = rows.filter(r => r.sw.change > 0);
-    card.append(h('div', { class: 'mhead' }, dropped
-      ? [h('b', null, Math.abs(dropped).toFixed(2) + ' seconds'), ' dropped in all']
-      : h('b', null, 'No new best times this meet')));
-    if (dropped || slower.length) card.append(h('div', { class: 'muted small' },
+    // Net: every swim against the best time before it (new bests and slower swims together).
+    const net = +rows.filter(r => r.sw.change != null).reduce((t, r) => t + r.sw.change, 0).toFixed(2);
+    card.append(h('div', { class: 'mhead' }, rows.some(r => r.sw.change != null)
+      ? [h('b', null, Math.abs(net).toFixed(2) + ' seconds'), net <= 0 ? ' dropped in all' : ' slower in all']
+      : h('b', null, 'First swims in every event')));
+    if (pbs.length || slower.length) card.append(h('div', { class: 'muted small' },
       [pbs.length ? pbs.length + ' best time' + (pbs.length > 1 ? 's' : '') + ' (' + pbs.map(r => S.eventName(r.sw.event).replace(/ (SCY|SCM|LCM)$/, '') + ' ' + fmtChange(r.sw.change)).join(', ') + ')' : '',
        slower.length ? 'slower in ' + slower.map(r => S.eventName(r.sw.event).replace(/ (SCY|SCM|LCM)$/, '') + ' ' + fmtChange(r.sw.change)).join(', ') : ''].filter(Boolean).join('; ') + '.'));
     const stat = (v, l) => h('div', { class: 'mstat' }, h('b', null, v), h('span', null, l));
