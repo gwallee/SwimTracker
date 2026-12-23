@@ -216,7 +216,12 @@
   function mergeCapture(store, memberId, cap, opts) {
     const sw = store.swimmers[memberId];
     if (!sw) throw new Error('Import a USA Swimming pull first, so the capture has a swimmer to attach to.');
-    const r = parseCapture(cap, Object.assign({ lastName: (sw.member.shortName || sw.member.fullName || '').split(' ').pop() }, opts));
+    const lastName = (sw.member.shortName || sw.member.fullName || '').split(' ').pop();
+    let r = parseCapture(cap, Object.assign({ lastName }, opts));
+    if (!r.swims.length && (cap.lines || []).length) {        // card layouts (Captyn and similar): read the text lines
+      const t = parseCapture(textToCapture(cap.lines, cap.site, { lastName }), Object.assign({ lastName }, opts));
+      if (t.swims.length) { for (const m of Object.values(t.meets)) m.name = 'From ' + (cap.site || 'a results page'); r = t; }
+    }
     Object.assign(sw.meets, r.meets);
     let added = 0;
     for (const s of r.swims) { if (!sw.swims[s.id]) added++; sw.swims[s.id] = s; }
@@ -228,11 +233,19 @@
   // line ("50 Back 49.75 Nov 14, 2026") or spread over lines as the team app shows them
   // (date line, then event, then time). A date carries over to the swims below it.
   const TIME_RE = /(?<![\d:.])(?:\d{1,2}:)?\d{1,2}\.\d{2}(?![\d.])/;
-  function textToCapture(text, site) {
+  // On pages listing several swimmers as cards ("Daniel Jalufka Age 11, now 11 • Nov 14, 2026"),
+  // opts.lastName keeps only that swimmer's swims; the name is the text before "Age N" (or the line above it).
+  function textToCapture(text, site, opts) {
+    opts = opts || {};
+    const last = String(opts.lastName || '').toLowerCase();
     const rows = [['Event', 'Time', 'Date']];
-    let date = '', event = null;
-    for (const raw of String(text || '').split(/\r?\n/)) {
+    let date = '', event = null, who = '', prev = '';
+    for (const raw of Array.isArray(text) ? text : String(text || '').split(/\r?\n/)) {
       let line = raw;
+      const am = line.match(/^(.*?)\bAge\s+\d+/i);
+      if (am) who = (/[a-z]/i.test(am[1]) ? am[1] : prev).toLowerCase();
+      if (raw.trim()) prev = raw;
+      if (last && who && !who.includes(last)) { event = null; continue; }
       const dm = line.match(MONTH_DATE) || line.match(/\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/);
       if (dm) { date = dateFromText(dm[0]); line = line.replace(dm[0], ' '); }
       const tm = line.match(TIME_RE);

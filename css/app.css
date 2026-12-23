@@ -111,3 +111,6 @@ details.meet h3 { display: inline; }
 .cmp { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }
 .cmp select { flex: 1 1 200px; min-width: 0; font: inherit; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
 td.gain { font-weight: 600; }
+/* Installed on a phone's home screen: keep clear of the notch / status bar and home indicator. */
+.top { padding-top: max(12px, env(safe-area-inset-top)); padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+main { padding-bottom: env(safe-area-inset-bottom); }

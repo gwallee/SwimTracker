@@ -81,3 +81,17 @@ Zero dependencies: plain HTML/CSS/JS (`index.html`, `css/app.css`, `js/store.js`
 - `node tools/test-bookmarklet.js` runs both buttons on mocked pages and follows them into the dashboard (Playwright; no real requests).
 - The capture importer recognizes tables by their header row (Event + Time required; Date, Meet,
   Place, Name optional). Its SwimTopia handling is a stand-in until a real capture is checked.
+
+## On a phone
+
+- **Charts:** press and drag sideways to move through the swims; the details show above the chart.
+  A vertical swipe still scrolls the page. Tap elsewhere to hide the details.
+- **Install as an app:** Safari → Share → Add to Home Screen (Chrome: Install app). It opens full
+  screen and works offline with the last data. An installed app on iPhone keeps its own storage,
+  separate from Safari, so turn on Sync in it too (Sync → paste the token); the buttons add times in
+  Safari, and sync brings them to the app.
+- **Captyn (team app):** in Safari, sign in at app.captyn.com, open the times list and tap the
+  SwimTracker capture button. Only swims under your swimmer's name are added. In the Captyn phone
+  app, copy the text if it lets you and paste it into Import.
+- **Install the buttons from the copy of the site you use** (install.html on that address): the
+  buttons send times to the site they were installed from.

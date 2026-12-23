@@ -119,5 +119,14 @@ eq(ta.swims.length, 6, 'typed swim USA Swimming already has is shown once');
 eq(ta.events.find(e => e.event === '50 BK SCY').best.time, '49.75', 'typed swim in a new event');
 eq(S.dateFromText('Oct 4, 2025'), '2025-10-04', 'month-name date');
 
+// Captyn-style card page captured by the capture button: no tables, one swim per card, other swimmers skipped.
+const cy = S.empty(); S.merge(cy, pull);
+const cr = S.mergeCapture(cy, 'X1', { kind: 'swimtracker-capture', site: 'app.captyn.com', tables: [], lines: [
+  'Nitro Swimming', 'ALL', 'YARDS', 'FASTEST ONLY', 'Test Swimmer', 'Age 11, now 11 • Nov 14, 2026', '50 Back', '49.75Y',
+  'Other Kid Age 12, now 12 • Nov 14, 2026', '50 Back', '38.00Y', 'Test Swimmer Age 10, now 11 • Oct 4, 2025', '25 Fly', '34.42Y'] });
+eq([cr.found, cr.added], [2, 2], 'Captyn cards: two swims for this swimmer');
+eq(Object.values(cy.swimmers.X1.swims).filter(x => x.source === 'app.captyn.com').map(x => [x.event, x.time, x.date]).sort(),
+  [['25 FL SCY', '34.42', '2025-10-04'], ['50 BK SCY', '49.75', '2026-11-14']], 'Captyn swims read');
+
 if (fail.length) { console.error('FAIL\n' + fail.join('\n')); process.exit(1); }
 console.log('ok: store merge, analyze and capture parsing');

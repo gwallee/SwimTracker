@@ -18,7 +18,9 @@
     kind: 'swimtracker-capture', version: 1, site: location.hostname, url: location.href,
     title: document.title, capturedAt: new Date().toISOString(),
     headings: [...document.querySelectorAll('h1,h2,h3')].map(e => clean(e.innerText)).filter(Boolean).slice(0, 40),
-    tables, text: clean(main.innerText).slice(0, 60000)
+    tables, text: clean(main.innerText).slice(0, 60000),
+    // Line by line, for card layouts (Captyn: "Name Age 11 • Nov 14, 2026" / "50 Back" / "49.75Y").
+    lines: String(main.innerText || '').split(/\n/).map(clean).filter(Boolean).slice(0, 5000)
   };
   // Packs JSON for the #add= link: deflate + base64url when the browser can, plain otherwise.
   const pack = async json => {
@@ -37,6 +39,9 @@
     const hi = t.rows.findIndex(r => r.some(c => /^event/i.test(c)) && r.some(c => /time/i.test(c)));
     return hi < 0 ? n : n + t.rows.length - hi - 1;
   }, 0);
+  // Card layouts: lines that are a swim time (49.75Y, 1:54.54) after an event line.
+  const timeRe = /^(?:\d{1,2}:)?\d{1,2}\.\d{2}\s*[YLS*]?$/, eventRe = /\b(25|50|100|200|400|500|1000|1650)\s+(free|back|breast|fly|im|individual)/i;
+  const textTimes = timeRows ? 0 : out.lines.filter((l, i) => timeRe.test(l) && i && eventRe.test(out.lines[i - 1])).length;
   const json = JSON.stringify(out, null, 1);
   const host = location.hostname.replace(/^www\./, '').split('.')[0];
   const name = 'swimtracker-capture-' + host + '-' + out.capturedAt.slice(0, 10) + '.json';
@@ -50,6 +55,8 @@
   const msg = document.createElement('div');
   msg.textContent = timeRows
     ? 'Found ' + timeRows + ' result row(s) with Event and Time columns. Tap Add to SwimTracker.'
+    : textTimes ? 'Found ' + textTimes + ' time(s) on this page. Tap Add to SwimTracker. Only swims under your swimmer\'s name are added. ' +
+      'If the list is long, scroll to the bottom first so every time is loaded.'
     : 'Did not find a times table (Event and Time columns) on this page' + (tables.length ? ' (' + tables.length + ' other table(s))' : '') +
       '. If the times are on another tab of this page, open it and tap the button again. Otherwise tap Save file and send the file to Claude so SwimTracker can learn this page.';
   const row = document.createElement('div');
@@ -63,7 +70,7 @@
   const ta = document.createElement('textarea');
   ta.value = json; ta.readOnly = true;
   ta.style.cssText = 'flex:1;min-height:120px;font:11px ui-monospace,monospace';
-  btn(timeRows ? 'Add to SwimTracker' : 'Add anyway', () => addToApp(out));
+  btn(timeRows || textTimes ? 'Add to SwimTracker' : 'Add anyway', () => addToApp(out));
   btn('Save file', () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));

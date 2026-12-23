@@ -32,4 +32,5 @@ for (const b of BOOKMARKLETS) {
   html = html.replace(a, (m, p1, p2) => p1 + href + p2).replace(ta, (m, p1, p2) => p1 + href + p2);
   console.log(b.id, b.file, href.length, 'chars');
 }
+html = html.replace(/<body data-app="[^"]*">/, () => '<body data-app="' + esc(APP_URL) + '">');
 fs.writeFileSync(htmlPath, html);

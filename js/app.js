@@ -70,6 +70,7 @@
   }
 
   function render() {
+    chartHides.forEach(f => f()); chartHides.clear();
     const sw = swimmer();
     const main = document.getElementById('main');
     main.replaceChildren();
@@ -204,27 +205,60 @@
         }
       });
       const cross = s('line', { y1: m.t, y2: H - m.b, stroke: 'var(--muted)', 'stroke-width': 1, visibility: 'hidden' });
-      svg.append(cross);
-      const hit = s('rect', { x: m.l, y: 0, width: W - m.l - m.r, height: H, fill: 'transparent' });
+      const halo = s('g', { 'pointer-events': 'none' });
+      svg.append(cross, halo);
+      const hit = s('rect', { x: 0, y: 0, width: W, height: H, fill: 'transparent' });
       svg.append(hit);
       const tip = document.getElementById('tip');
-      const show = ev => {
+      let shown = null;
+      const hide = () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); halo.replaceChildren(); shown = null; };
+      // Snap to the swim nearest the finger/pointer on the time axis; the tip sits above the chart
+      // (below it if there is no room), never under the finger.
+      const show = clientX => {
         const r = svg.getBoundingClientRect();
-        const px = (ev.clientX - r.left) * W / r.width;
+        const px = (clientX - r.left) * W / r.width;
         let best = null;
         for (const q of pts) if (!best || Math.abs(X(q.t) - px) < Math.abs(X(best.t) - px)) best = q;
+        if (shown === best.t) return;
+        shown = best.t;
         const same = pts.filter(q => q.t === best.t);
         cross.setAttribute('x1', X(best.t)); cross.setAttribute('x2', X(best.t)); cross.setAttribute('visibility', 'visible');
+        halo.replaceChildren(...same.map(q => s('circle', { cx: X(q.t), cy: Y(q.y), r: 11, fill: 'none', stroke: series[q.si].color, 'stroke-width': 2, opacity: 0.5 })));
         tip.replaceChildren(h('div', { class: 'muted' }, fmtDate(best.x)),
           ...same.map(q => h('div', null, h('b', null, opt.tipFmt(q)), q.swim.change != null ? ' ' + fmtChange(q.swim.change) : '', pbBadge(q.swim))),
           h('div', { class: 'muted' }, (state.store.swimmers[state.memberId].meets[best.swim.meetId] || {}).name || ''));
         tip.hidden = false;
-        const tx = Math.min(ev.clientX + 14, window.innerWidth - tip.offsetWidth - 8);
-        tip.style.left = Math.max(8, tx) + 'px'; tip.style.top = Math.max(8, ev.clientY - tip.offsetHeight - 12) + 'px';
+        const cx = r.left + X(best.t) * r.width / W;
+        tip.style.left = Math.max(8, Math.min(cx - tip.offsetWidth / 2, window.innerWidth - tip.offsetWidth - 8)) + 'px';
+        const above = r.top - tip.offsetHeight - 8;
+        tip.style.top = (above >= 8 ? above : Math.min(r.bottom + 8, window.innerHeight - tip.offsetHeight - 8)) + 'px';
       };
-      hit.addEventListener('pointermove', show);
-      hit.addEventListener('pointerdown', show);
-      hit.addEventListener('pointerleave', () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); });
+      // Mouse: hover. Touch: press and drag sideways to scrub; a mostly vertical swipe still scrolls
+      // the page. Once scrubbing, the page stays still until the finger lifts; the tip stays up
+      // after lifting until the next tap elsewhere or a scroll.
+      hit.addEventListener('pointermove', ev => { if (ev.pointerType === 'mouse') show(ev.clientX); });
+      hit.addEventListener('pointerleave', ev => { if (ev.pointerType === 'mouse') hide(); });
+      hit.addEventListener('mousedown', ev => show(ev.clientX));
+      let touch = null;
+      hit.addEventListener('touchstart', ev => {
+        const t = ev.touches[0];
+        touch = { x: t.clientX, y: t.clientY, at: Date.now(), scrub: false };
+        show(t.clientX);
+      }, { passive: true });
+      hit.addEventListener('touchmove', ev => {
+        if (!touch) return;
+        const t = ev.touches[0], dx = Math.abs(t.clientX - touch.x), dy = Math.abs(t.clientY - touch.y);
+        if (!touch.scrub) {
+          if (dx < 4 && dy < 4) return;
+          if (dy > dx * 1.2 && Date.now() - touch.at < 300) { touch = null; hide(); return; }   // a scroll
+          touch.scrub = true;
+        }
+        ev.preventDefault();
+        show(t.clientX);
+      }, { passive: false });
+      hit.addEventListener('touchend', () => { touch = null; });
+      hit.addEventListener('touchcancel', () => { touch = null; hide(); });
+      chartHides.add(hide);
       wrap.replaceChildren(...(legend ? [legend] : []), svg);
     };
     requestAnimationFrame(draw);
@@ -232,6 +266,10 @@
     new ResizeObserver(() => { const w = wrap.clientWidth; if (Math.abs(w - last) > 4) { last = w; draw(); } }).observe(wrap);
     return wrap;
   }
+  const chartHides = new Set();
+  const hideCharts = ev => { if (!(ev && ev.target && ev.target.closest && ev.target.closest('.chart'))) chartHides.forEach(f => f()); };
+  document.addEventListener('pointerdown', hideCharts, true);
+  window.addEventListener('scroll', () => chartHides.forEach(f => f()), { passive: true });
   function niceStep(raw) {
     const p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
     return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p;
@@ -596,6 +634,8 @@
     if (a && b && a !== b && !document.querySelector('dialog[open]')) { location.reload(); return true; }
     return false;
   }
+  // Installable app (Add to Home Screen): works offline with the last copy of the page.
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
   document.addEventListener('visibilitychange', async () => {
     if (document.visibilityState !== 'visible') return;
     if (!(await reloadIfUpdated())) syncNow('refresh');
